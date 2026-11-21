@@ -1,0 +1,10 @@
+.venv
+models
+__pycache__
+*.wav
+server.py
+offline.js
+start-offline.bat
+app.js
+style.css
+node_modules
