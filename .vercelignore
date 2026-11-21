@@ -5,6 +5,6 @@ __pycache__
 server.py
 offline.js
 start-offline.bat
-app.js
-style.css
+/app.js
+/style.css
 node_modules

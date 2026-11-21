@@ -5,8 +5,8 @@ dist/
 models/
 __pycache__/
 *.wav
-app.js
-style.css
+/app.js
+/style.css
 offline.js
 server.py
 start-offline.bat
