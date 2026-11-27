@@ -1,6 +1,30 @@
 import { diffChars } from 'diff';
 import DOMPurify from 'dompurify';
-import { marked } from 'marked';
+import { Marked } from 'marked';
+import katex from 'katex';
+
+function mathExtension(name, level, pattern){
+ return {
+  name, level,
+  start: text=>text.search(/\$|\\[([]/),
+  tokenizer(text){
+   const match=pattern.exec(text);
+   if(match)return {type:name,raw:match[0],formula:match[1]??match[2]};
+  },
+  renderer(token){
+   try{
+    return katex.renderToString(token.formula,{output:'mathml',displayMode:level==='block',trust:false,maxExpand:100,maxSize:20})
+     .replace(/<annotation\b[^>]*>[\s\S]*?<\/annotation>/g,'');
+   }catch{
+    return token.raw.replace(/[&<>]/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[character]));
+   }
+  }
+ };
+}
+const marked=new Marked({extensions:[
+ mathExtension('displayMath','block',/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])/),
+ mathExtension('inlineMath','inline',/^(?:\$(?![\s$])((?:\\.|[^$\n\\]|\n(?![ \t]*\n))+?)\$(?![\d$])|\\\(([^\n]+?)\\\))/)
+]});
 export function initializeReader(){
 if(!('speechSynthesis' in window)){document.querySelector('#hint').textContent='Speech synthesis is unavailable in this browser.';document.querySelector('#play').disabled=true;return ()=>{};}
 const synth = window.speechSynthesis;
@@ -168,7 +192,7 @@ function displayLocale(locale){try{const parsed=new Intl.Locale(locale);const la
 function renderVoiceOptions(){
  const selected=voice.value;
  voice.replaceChildren();
- voices.forEach((v,i)=>{if(languageFilter.value&&v.lang!==languageFilter.value)return;voice.add(new Option(v.name+' ('+displayLocale(v.lang)+')',String(i)))});
+ voices.forEach((v,i)=>{if(languageFilter.value&&v.lang.split('-')[0].toLowerCase()!==languageFilter.value)return;voice.add(new Option(v.name+' ('+displayLocale(v.lang)+')',String(i)))});
  if([...voice.options].some(option=>option.value===selected)) voice.value=selected;
  if(!voice.options.length){const option=new Option(tr('none'),'');option.disabled=true;option.selected=true;voice.add(option)}
 }
@@ -176,11 +200,13 @@ function updateVoices(){
  const previousLanguage=languageFilter.value;
  const selected=voice.value===''?null:voices[Number(voice.value)];
  const selectedURI=selected?.voiceURI||localStorage.getItem('chosenVoice');
- voices=synth.getVoices().sort((a,b)=>Number(b.lang.startsWith('vi'))-Number(a.lang.startsWith('vi'))||a.name.localeCompare(b.name));
+ voices=synth.getVoices().filter(voice=>/^(en|vi)(-|$)/i.test(voice.lang)).sort((a,b)=>Number(b.lang.startsWith('vi'))-Number(a.lang.startsWith('vi'))||a.name.localeCompare(b.name));
  languageFilter.replaceChildren(new Option(tr('all'),''));
- const preferredLanguages=['vi','en','zh','ja','ko','es','fr','de','pt'];
- const languageRank=locale=>{const language=locale.split('-')[0].toLowerCase();const rank=preferredLanguages.indexOf(language);return rank<0?preferredLanguages.length:rank};
- [...new Set(voices.map(v=>v.lang))].sort((a,b)=>languageRank(a)-languageRank(b)||displayLocale(a).localeCompare(displayLocale(b))).forEach(lang=>languageFilter.add(new Option(displayLocale(lang),lang)));
+ for(const [code,label] of [['en','English'],['vi','Vietnamese']]){
+  if(voices.some(voice=>voice.lang.split('-')[0].toLowerCase()===code)){
+   languageFilter.add(new Option(label,code));
+  }
+ }
  languageFilter.value=previousLanguage;
  renderVoiceOptions();
  const saved=voices.findIndex(v=>v.voiceURI===selectedURI);
@@ -261,10 +287,26 @@ function render(wordStart=offset,wordLength=activeWordLength){
   reader.replaceChildren(...Array.from(markdownDocument.childNodes,node=>node.cloneNode(true)));
   markdownWords=[];sentenceNodes=[];
   const walker=document.createTreeWalker(reader,NodeFilter.SHOW_TEXT);const leaves=[];let node;
-  while((node=walker.nextNode()))leaves.push(node);
+  while((node=walker.nextNode())){
+   const math=node.parentElement.closest('math');
+   if(!math||leaves.at(-1)!==math)leaves.push(math||node);
+  }
   let cursor=0;
   for(const leaf of leaves){
-   const start=text.indexOf(leaf.textContent,cursor);if(start<0)continue;cursor=start+leaf.length;
+   const start=text.indexOf(leaf.textContent,cursor);if(start<0)continue;cursor=start+leaf.textContent.length;
+   if(leaf.nodeType===1){
+    const i=sentences.findIndex(sentence=>start>=sentence.start&&start<sentence.start+sentence.text.length);
+    if(i>=0){
+     const span=document.createElement('span');
+     span.className='sentence';
+     span.dataset.index=i;
+     leaf.replaceWith(span);
+     span.append(leaf);
+     markdownWords.push({span,start,end:cursor,index:i});
+     sentenceNodes[i]??=span;
+    }
+    continue;
+   }
    const fragment=document.createDocumentFragment();
    for(const match of leaf.textContent.matchAll(/\s+|[^\s]+/g)){
     const position=start+match.index;
@@ -302,8 +344,57 @@ function render(wordStart=offset,wordLength=activeWordLength){
  updateProgress();
 }
 
-function totalSeconds(){return getReadingText().length/(13*(Number(rate.value)/150))}function position(){if(sentences.length&&index===sentences.length-1&&offset>=sentences[index].text.length)return getReadingText().length;return sentences[index] ? sentences[index].start+offset : 0}function time(n){n=Math.max(0,Math.round(n));return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`}function updateProgress(){const len=getReadingText().length;progress.value=len?position()/len*1000:0;document.querySelector('#elapsed').textContent=time(totalSeconds()*progress.value/1000);document.querySelector('#duration').textContent=time(totalSeconds());document.querySelector('#count').textContent=`${len} ${tr('characters')}`}
-function speak(){if(!playing||!sentences[index]){finish();return}const token=++generation;const s=sentences[index];while(offset<s.text.length&&/\s/.test(s.text[offset]))offset++;const start=offset;activeWordLength=(s.text.slice(start).match(/^\S+/)||[''])[0].length;const u=new SpeechSynthesisUtterance(s.text.slice(start));u.voice=voice.value===''?null:voices[Number(voice.value)]||null;u.rate=Math.max(0.1,Math.min(10,Number(rate.value)/150));u.lang=u.voice?.lang||'vi-VN';u.onboundary=e=>{if(token!==generation||!playing||e.name!=='word')return;offset=start+e.charIndex;while(offset<s.text.length&&/\s/.test(s.text[offset]))offset++;const match=s.text.slice(offset).match(/^\S+/);render(offset,match?.[0].length||0)};u.onend=()=>{if(token!==generation||!playing)return;index++;offset=0;if(index>=sentences.length){finish();return}speak()};u.onerror=()=>{if(token===generation){finish();showVoiceError()}};render();synth.speak(u)}
+function speechRate(){return Math.max(0.1,Math.min(10,Number(rate.value)/150));}
+function totalSeconds(){return getReadingText().length/(13*speechRate())}function position(){if(sentences.length&&index===sentences.length-1&&offset>=sentences[index].text.length)return getReadingText().length;return sentences[index] ? sentences[index].start+offset : 0}function time(n){n=Math.max(0,Math.round(n));return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`}function updateProgress(){const len=getReadingText().length;progress.value=len?position()/len*1000:0;document.querySelector('#elapsed').textContent=time(totalSeconds()*progress.value/1000);document.querySelector('#duration').textContent=time(totalSeconds());document.querySelector('#count').textContent=`${len} ${tr('characters')}`}
+function speak(){
+ if(!playing||!sentences[index]){finish();return;}
+ const token=++generation;
+ const text=getReadingText();
+ const start=sentences[index].start+offset;
+ // Prefer a sentence boundary, while batching short lines into one request.
+ const limit=Math.min(text.length,start+240);
+ let end=limit;
+ for(let next=index;next<sentences.length;next++){
+  const sentence=sentences[next];
+  const boundary=sentence.start+sentence.text.length;
+  if(boundary>limit)break;
+  if(boundary-start>=120||next===sentences.length-1){end=boundary;break;}
+ }
+ if(end===limit&&limit<text.length&&/\S/.test(text[limit])){
+  const space=text.slice(start,limit).search(/\s+\S*$/);
+  if(space>0)end=start+space;
+ }
+ const batch=text.slice(start,end).replace(/\s/g,' ');
+ const utterance=new SpeechSynthesisUtterance(batch);
+ utterance.voice=voice.value===''?null:voices[Number(voice.value)]||null;
+ utterance.lang=utterance.voice?.lang||languageFilter.value||'vi-VN';
+ utterance.rate=speechRate();
+
+ function showPosition(position){
+  while(index+1<sentences.length&&position>=sentences[index].start+sentences[index].text.length)index++;
+  offset=Math.max(0,position-sentences[index].start);
+  const word=sentences[index].text.slice(offset).match(/^\S+/);
+  render(offset,word?.[0].length||0);
+ }
+ utterance.onboundary=event=>{
+  if(token!==generation||!playing||event.name!=='word')return;
+  const word=batch.slice(event.charIndex).search(/\S/);
+  if(word>=0)showPosition(start+event.charIndex+word);
+ };
+ utterance.onend=()=>{
+  if(token!==generation||(!playing&&!paused))return;
+  while(index<sentences.length&&end>=sentences[index].start+sentences[index].text.length)index++;
+  offset=index<sentences.length?Math.max(0,end-sentences[index].start):0;
+  if(index===sentences.length){finish();return;}
+  if(paused){paused=false;return;}
+  speak();
+ };
+ utterance.onerror=()=>{if(token===generation){finish();showVoiceError();}};
+ const firstWord=batch.search(/\S/);
+ if(firstWord<0){utterance.onend();return;}
+ showPosition(start+firstWord);
+ synth.speak(utterance);
+}
 function stopAudio(){generation++;paused=false;synth.cancel();synth.resume()}
 function showVoiceError(){document.querySelector('#hint').textContent="This voice could not play. Try another voice and check your connection."}function finish(){stopAudio();paused=false;playing=false;updatePlayIcon(false);play.title=tr('play');reader.hidden=false;editor.hidden=true;document.querySelector('#mode').textContent="Edit text";document.querySelector('#hint').textContent=tr('resume');if(index>=sentences.length){index=Math.max(0,sentences.length-1);offset=sentences[index]?.text.length||0;}updateEditLabel();updateProgress()}
 function start(){if(!paused&&sentences.length&&index===sentences.length-1&&offset>=sentences[index].text.length){index=0;offset=0;}if(paused){paused=false;playing=true;synth.resume();updatePlayIcon(true);play.title=tr('pause');return;}stopAudio();split();if(!sentences.length)return;if(changed){index=Math.max(0,sentences.findIndex((s,i)=>savedCursor>=s.start && (i===sentences.length-1||savedCursor<sentences[i+1].start)));offset=0;changed=false}index=Math.min(index,sentences.length-1);playing=true;const savedScroll=editor.scrollTop;editor.hidden=true;reader.hidden=false;reader.scrollTop=savedScroll;updatePlayIcon(true);play.title=tr('pause');document.querySelector('#mode').textContent="Edit text";document.querySelector('#hint').textContent=tr('hover');updateEditLabel();speak()}
@@ -366,7 +457,7 @@ function setLanguage(){
  document.querySelector('#preview-voice').textContent="Preview";document.querySelector('#preview-voice').title="Preview voice";
  play.title=playing?tr('pause'):tr('play');
  voice.setAttribute('aria-label',"Select voice");rate.setAttribute('aria-label',"Reading speed in words per minute");progress.setAttribute('aria-label',"Reading progress");
- document.querySelector('.workspace-heading h1').textContent="Your text";document.querySelector('.workspace-heading p').textContent="Paste your text and press play to begin.";document.querySelector('.status').textContent="Text reader";
+ 
  document.querySelector('#mode').textContent="Edit text";document.querySelector('#hint').textContent=playing?tr('hover'):tr('resume');editor.placeholder="Type or paste your text here...";
  document.querySelector('#captions').setAttribute('aria-label',"Captions");document.querySelector('#closecc').setAttribute('aria-label',"Close captions");if(!sentences.length)document.querySelector('#caption').textContent="Press play to start listening.";setCaptions(!captions.hidden);
  updateEditLabel();
@@ -377,7 +468,7 @@ setLanguage('en');
 
 const phraseToggle=document.querySelector('#phrase-toggle');phraseToggle.addEventListener('click',()=>{phraseMode=!phraseMode;clearSentenceHover();phraseToggle.setAttribute('aria-pressed',String(phraseMode));if(playing||scrubbing)render(offset,activeWordLength);});
 
-function updateSpeedLabel(){document.querySelector('#speed-value').textContent=rate.value+' WPM · '+(Number(rate.value)/150).toFixed(2)+'×';}rate.addEventListener('input',updateSpeedLabel);updateSpeedLabel();
+function updateSpeedLabel(){document.querySelector('#speed-value').textContent=rate.value+' WPM · '+(Number(rate.value)/150).toFixed(2)+'×'+(Number(rate.value)>1500?' (audio max 10×)':'');}rate.addEventListener('input',updateSpeedLabel);updateSpeedLabel();
 
 
 function centerReadingLine(){

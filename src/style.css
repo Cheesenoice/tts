@@ -53,3 +53,85 @@ body,header,.timeline,.paper,.captions,textarea,#reader{background:var(--paper);
 #reader .sentence.current.word,#reader .sentence.current.phrase-mode.phrase-highlight.word{border-inline-start:0;padding-inline-start:0}#reader .sentence.current.word.word-start,#reader .sentence.current.phrase-mode.phrase-highlight.word.word-start{border-inline-start:3px solid var(--marker);padding-inline-start:2px}
 .paper{position:relative}.resize-grip{position:absolute;z-index:10;top:70px;bottom:48px;width:12px;cursor:ew-resize;touch-action:none;display:flex;align-items:center;justify-content:center}.resize-left{left:0}.resize-right{right:0}.resize-grip::after{content:"";height:40px;width:3px;border-radius:3px;background:var(--line)}.resize-grip:hover::after,.resize-grip:focus-visible::after{background:var(--accent);height:60px}.resize-grip:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.resizing-width,.resizing-width *{cursor:ew-resize!important;user-select:none!important}main{max-width:min(var(--reading-width,1050px),100%)}
 .scroll-settings{margin-top:22px;border-top:1px solid var(--line)}.scroll-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}.scroll-options button{display:flex;flex-direction:column;gap:6px;text-align:left;padding:12px;border:1px solid var(--line);border-radius:8px;color:var(--ink)}.scroll-options strong{font-size:12px;font-weight:600}.scroll-options span{font-size:11px;line-height:1.5;color:var(--muted)}.scroll-options button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+#root > main{margin-top:12px}
+@media (max-width: 650px) {
+  #root > header {
+    min-height: 0;
+    padding: 8px 12px;
+    gap: 7px;
+  }
+  .brand .logo { width: 32px; height: 32px; }
+  .brand strong { font-size: 18px; }
+  header .cc-button { min-width: 38px; height: 38px; }
+  header .controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  header .voice-inline {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) auto;
+    gap: 6px;
+    justify-content: stretch;
+  }
+  header .voice-inline label { min-width: 0; font-size: 10px; gap: 2px; }
+  header .voice-inline select { height: 38px; padding-inline: 6px; }
+  header .controls .preview-inline { grid-column: auto; height: 38px; min-width: 0; padding-inline: 8px; }
+  header .speed {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  header .speed span { font-size: 10px; }
+  header .speed input { width: 100%; min-width: 0; margin: 0; height: 28px; }
+}
+header .mobile-navbar { display: none; }
+@media (max-width: 650px) {
+  header .mobile-navbar { display: block; margin-left: auto; }
+  header:not(.mobile-menu-open) > :is(.controls, .settings-wrap, #phrase-toggle, #cc) { display: none; }
+}
+@media (max-width: 650px) {
+  #root > header { position: relative; }
+  #root > header > .brand {
+    flex: 0 0 100%;
+    min-height: 38px;
+    padding-inline-end: 90px;
+  }
+  #root > header > .mobile-navbar {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 12px;
+    margin: 0;
+  }
+}
+@media (max-width: 650px) {
+  #root > header.mobile-menu-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    justify-items: start;
+    column-gap: 6px;
+    row-gap: 9px;
+  }
+  #root > header.mobile-menu-open > .brand,
+  #root > header.mobile-menu-open > .controls {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  #root > header.mobile-menu-open > .controls {
+    padding-top: 9px;
+    border-top: 1px solid var(--line);
+  }
+  #root > header.mobile-menu-open > :is(.settings-wrap, #phrase-toggle, #cc) {
+    grid-row: 2;
+  }
+  #root > header.mobile-menu-open > .settings-wrap { grid-column: 2; }
+  #root > header.mobile-menu-open > #phrase-toggle { grid-column: 3; }
+  #root > header.mobile-menu-open > #cc { grid-column: 4; }
+  header.mobile-menu-open .settings-panel {
+    top: 99px;
+    left: 12px;
+    right: auto;
+  }
+  header.mobile-menu-open .speed {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  header.mobile-menu-open #speed-value { justify-self: end; }
+  header.mobile-menu-open #rate { grid-column: 1 / -1; height: 20px; }
+}
